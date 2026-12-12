@@ -65,7 +65,9 @@ public class StorageEsp extends Module {
         if (INSTANCE == null || !INSTANCE.isEnabled() || mc.world == null || mc.player == null) return;
 
         Camera cam = mc.gameRenderer.getCamera();
-        Vec3d cp = cam.getPos();
+        Vec3d cp = (Freecam.INSTANCE != null && Freecam.INSTANCE.isEnabled())
+                ? new Vec3d(Freecam.INSTANCE.x, Freecam.INSTANCE.y, Freecam.INSTANCE.z)
+                : new Vec3d(mc.player.getX(), mc.player.getEyeY(), mc.player.getZ());
         double yaw = Math.toRadians(cam.getYaw());
         double pitch = Math.toRadians(cam.getPitch());
         double cyaw = Math.cos(yaw), syaw = Math.sin(yaw);
