@@ -9,6 +9,8 @@ public final class Proj {
     private static final MinecraftClient mc = MinecraftClient.getInstance();
     private static double cx, cy, cz, fx, fy, fz, rx, ry, rz, ux, uy, uz, tan, aspect;
     private static int sw, sh;
+    private static double horizon;
+    private static final double[] T = new double[3];
     private static final double NEAR = 0.05;
 
     private Proj() {}
@@ -32,6 +34,29 @@ public final class Proj {
         sh = mc.getWindow().getScaledHeight();
         tan = Math.tan(Math.toRadians(mc.options.getFov().getValue()) / 2.0);
         aspect = (double) sw / sh;
+        double pc = Math.max(-1.45, Math.min(1.45, pitch));
+        horizon = sh / 2.0 - Math.tan(pc) / tan * sh / 2.0;
+        return true;
+    }
+
+    /** Screen Y of the horizon line for the current camera pitch. */
+    public static double horizonY() { return horizon; }
+
+    /** World point -> screen. out = {x, y, distanceAlongView}. False if behind the camera. */
+    public static boolean project(double wx, double wy, double wz, double[] out) {
+        toCam(wx, wy, wz, T);
+        if (T[2] < NEAR) return false;
+        out[0] = screenX(T); out[1] = screenY(T); out[2] = T[2];
+        return true;
+    }
+
+    /** Direction (e.g. a star) -> screen. */
+    public static boolean projectDir(double dx, double dy, double dz, double[] out) {
+        T[0] = dx * rx + dy * ry + dz * rz;
+        T[1] = dx * ux + dy * uy + dz * uz;
+        T[2] = dx * fx + dy * fy + dz * fz;
+        if (T[2] < NEAR) return false;
+        out[0] = screenX(T); out[1] = screenY(T); out[2] = T[2];
         return true;
     }
 

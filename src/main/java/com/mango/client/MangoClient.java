@@ -11,6 +11,7 @@ public class MangoClient implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        PackInstaller.install();
         MODULES.init();
         ClientTickEvents.START_CLIENT_TICK.register(client -> {
             if (client.player != null) MODULES.preTick();

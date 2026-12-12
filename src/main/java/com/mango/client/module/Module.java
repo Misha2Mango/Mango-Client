@@ -6,6 +6,8 @@ public abstract class Module {
     protected static final MinecraftClient mc = MinecraftClient.getInstance();
     public final String name;
     private boolean enabled;
+    /** Index of the selected style (only used by modules that return styles()). */
+    public int style;
 
     protected Module(String name) { this.name = name; }
 
@@ -22,4 +24,22 @@ public abstract class Module {
     public void onPreTick() {}
     /** Runs at the END of every client tick. */
     public void onTick() {}
+
+    /** Modules with selectable looks return their style names here. */
+    public String[] styles() { return null; }
+    public boolean hasStyles() { return styles() != null; }
+
+    public String styleName() {
+        String[] s = styles();
+        return s == null ? "" : s[style % s.length];
+    }
+
+    public void cycleStyle() {
+        String[] s = styles();
+        if (s != null) style = (style + 1) % s.length;
+    }
+
+    public String displayName() {
+        return hasStyles() ? name + " \u00b7 " + styleName() : name;
+    }
 }

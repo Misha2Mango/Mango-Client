@@ -34,6 +34,8 @@ public class ModuleManager {
         modules.add(new Bound(new BoatNoClip()));
         modules.add(new Bound(new StorageEsp()));
         modules.add(new Bound(new BaseFinder()));
+        modules.add(new Bound(new Particles()));
+        modules.add(new Bound(new Sky()));
         modules.add(new Bound(new Freecam()));
     }
 

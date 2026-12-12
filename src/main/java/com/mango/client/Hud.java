@@ -2,6 +2,8 @@ package com.mango.client;
 
 import com.mango.client.module.BaseFinder;
 import com.mango.client.module.Freecam;
+import com.mango.client.module.Particles;
+import com.mango.client.module.Sky;
 import com.mango.client.module.StorageEsp;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -42,7 +44,7 @@ public class Hud {
         }
     }
 
-    private static void drawMangoIcon(DrawContext ctx, int x, int y, int scale) {
+    public static void drawMangoIcon(DrawContext ctx, int x, int y, int scale) {
         for (int row = 0; row < MANGO.length; row++) {
             for (int col = 0; col < MANGO[row].length(); col++) {
                 int c;
@@ -70,36 +72,50 @@ public class Hud {
         int w = mc.getWindow().getScaledWidth();
         int h = mc.getWindow().getScaledHeight();
 
+        // world effects first, then ESP, then the interface on top
+        Sky.render(ctx);
+        Particles.render(ctx);
         StorageEsp.render(ctx);
         BaseFinder.render(ctx);
 
-        // Watermark with mango icon
-        drawMangoIcon(ctx, 4, 3, 2);
-        drawMango(ctx, tr, "Mango Client", 26, 7);
+        // ---- watermark pill
+        String title = "Mango Client";
+        int tw = tr.getWidth(title);
+        int x1 = 4, y1 = 4, x2 = x1 + 34 + tw + 8, y2 = y1 + 22;
+        Ui.rr(ctx, x1 - 1, y1 - 1, x2 + 1, y2 + 1, 0x55FF9800);
+        Ui.rr(ctx, x1, y1, x2, y2, 0xD00E0E12);
+        drawMangoIcon(ctx, x1 + 6, y1 + 2, 2);
+        drawMango(ctx, tr, title, x1 + 30, y1 + 7);
 
         if (BaseFinder.INSTANCE != null && BaseFinder.INSTANCE.isEnabled()) {
-            ctx.drawTextWithShadow(tr, BaseFinder.INSTANCE.status(), 4, 24, 0xFFFF6B6B);
+            String s = BaseFinder.INSTANCE.status();
+            int sw2 = tr.getWidth(s);
+            Ui.rr(ctx, 4, 30, 4 + sw2 + 10, 43, 0xB00E0E12);
+            ctx.drawTextWithShadow(tr, s, 9, 33, 0xFFFF6B6B);
         }
 
-        // Active modules, right aligned
+        // ---- active modules, right aligned
         long t = System.currentTimeMillis();
         List<ModuleManager.Bound> on = mgr.modules.stream()
                 .filter(b -> b.module().isEnabled())
-                .sorted(Comparator.comparingInt((ModuleManager.Bound b) -> -tr.getWidth(b.module().name)))
+                .sorted(Comparator.comparingInt((ModuleManager.Bound b) -> -tr.getWidth(b.module().displayName())))
                 .toList();
         int y = 4, i = 0;
         for (ModuleManager.Bound b : on) {
-            String n = b.module().name;
-            int tw = tr.getWidth(n);
+            String n = b.module().displayName();
+            int nw = tr.getWidth(n);
             int col = mango(t / 400.0 + i * 0.6);
-            ctx.fill(w - tw - 8, y - 1, w - 2, y + 10, 0x90000000);
-            ctx.fill(w - 2, y - 1, w, y + 10, col);
-            ctx.drawTextWithShadow(tr, n, w - tw - 5, y, col);
-            y += 11; i++;
+            Ui.rr(ctx, w - nw - 14, y, w - 4, y + 13, 0xB00E0E12);
+            ctx.fill(w - 6, y + 2, w - 4, y + 11, col);
+            ctx.drawTextWithShadow(tr, n, w - nw - 10, y + 3, col);
+            y += 15; i++;
         }
 
+        // ---- info pill (bottom left)
         var p = mc.player;
-        String info = String.format("FPS %d   XYZ %.1f %.1f %.1f", mc.getCurrentFps(), p.getX(), p.getY(), p.getZ());
-        ctx.drawTextWithShadow(tr, info, 4, h - 12, 0xFFFFE082);
+        String info = String.format("FPS %d   XYZ %.0f %.0f %.0f", mc.getCurrentFps(), p.getX(), p.getY(), p.getZ());
+        int iw = tr.getWidth(info);
+        Ui.rr(ctx, 4, h - 19, 4 + iw + 12, h - 5, 0xB00E0E12);
+        ctx.drawTextWithShadow(tr, info, 10, h - 15, 0xFFFFE082);
     }
 }
