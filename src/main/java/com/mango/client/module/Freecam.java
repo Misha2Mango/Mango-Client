@@ -30,7 +30,7 @@ public class Freecam extends Module {
         if (p == null) return;
         Vec3d eye = p.getEyePos();
         x = eye.x; y = eye.y; z = eye.z;
-        saved = p.getPos();
+        saved = new Vec3d(p.getX(), p.getY(), p.getZ());
         applied = false;
         ticks = 0;
         last = System.nanoTime();
