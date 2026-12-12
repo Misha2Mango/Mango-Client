@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "com.mango.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["CameraMixin"],
+  "client": ["CameraMixin", "VehicleMoveMixin"],
   "injectors": { "defaultRequire": 0 }
 }

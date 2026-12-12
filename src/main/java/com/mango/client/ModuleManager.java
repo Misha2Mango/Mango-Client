@@ -33,6 +33,7 @@ public class ModuleManager {
         modules.add(new Bound(new BoatFly()));
         modules.add(new Bound(new BoatNoClip()));
         modules.add(new Bound(new StorageEsp()));
+        modules.add(new Bound(new BaseFinder()));
         modules.add(new Bound(new Freecam()));
     }
 

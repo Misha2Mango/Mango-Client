@@ -1,5 +1,6 @@
 package com.mango.client;
 
+import com.mango.client.module.BaseFinder;
 import com.mango.client.module.Freecam;
 import com.mango.client.module.StorageEsp;
 import net.minecraft.client.MinecraftClient;
@@ -70,10 +71,15 @@ public class Hud {
         int h = mc.getWindow().getScaledHeight();
 
         StorageEsp.render(ctx);
+        BaseFinder.render(ctx);
 
         // Watermark with mango icon
         drawMangoIcon(ctx, 4, 3, 2);
         drawMango(ctx, tr, "Mango Client", 26, 7);
+
+        if (BaseFinder.INSTANCE != null && BaseFinder.INSTANCE.isEnabled()) {
+            ctx.drawTextWithShadow(tr, BaseFinder.INSTANCE.status(), 4, 24, 0xFFFF6B6B);
+        }
 
         // Active modules, right aligned
         long t = System.currentTimeMillis();

@@ -8,7 +8,9 @@ public class BoatFly extends Module {
     public static final double SPEED = 1.2;
     public static final double VERTICAL = 0.6;
 
-    public BoatFly() { super("BoatFly"); }
+    public static BoatFly INSTANCE;
+
+    public BoatFly() { super("BoatFly"); INSTANCE = this; }
 
     public static Entity boatOf(net.minecraft.entity.player.PlayerEntity p) {
         Entity v = p == null ? null : p.getVehicle();
