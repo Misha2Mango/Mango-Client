@@ -5,24 +5,41 @@ import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
 import net.minecraft.client.gui.DrawContext;
 import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.widget.ButtonWidget;
 import net.minecraft.text.Text;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
-/** The Mango Client menu (Right Shift). Tabs, cards with animated switches, style chips. */
+/**
+ * The Mango Client menu (Right Shift). Tabs, cards with animated switches, style chips.
+ * Everything is drawn and click-tested here, so it doesn't depend on Minecraft's button classes.
+ */
 public class MangoScreen extends Screen {
     private static final String[] TABS = {"Movement", "Render", "Packs"};
     private static final Set<String> MOVEMENT =
             Set.of("Fly", "Speed", "Sprint", "NoFall", "BoatFly", "BoatNoClip", "Freecam");
+    private static final Map<String, Float> ANIM = new HashMap<>();
     private static int lastTab = 0;
 
+    private static final int TAB = 0, CARD = 1, CHIP = 2;
+
+    private static final class Slot {
+        int kind, x, y, w, h, index;
+        Module m;
+        String text = "";
+        boolean contains(int mx, int my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
+    }
+
     private final ModuleManager mgr;
+    private final List<Slot> slots = new ArrayList<>();
     private int tab = lastTab;
-    private boolean wasDown = true;
+    private boolean wasShift = true;
+    private boolean wasLeft = true;
+    private long lastNs = System.nanoTime();
     private int px, py, pw, ph;
 
     public MangoScreen(ModuleManager mgr) {
@@ -50,23 +67,20 @@ public class MangoScreen extends Screen {
 
     @Override
     protected void init() {
+        slots.clear();
         pw = Math.min(404, width - 16);
         ph = Math.min(252, height - 16);
         px = (width - pw) / 2;
         py = (height - ph) / 2;
 
-        addDrawable((ctx, mx, my, d) -> drawPanel(ctx));
-
         int tx = px + 12;
         for (int i = 0; i < TABS.length; i++) {
-            final int idx = i;
-            int tw = textRenderer.getWidth(TABS[i]) + 22;
-            addDrawableChild(new TabButton(tx, py + 40, tw, 18, TABS[i], i == tab, b -> {
-                tab = idx;
-                lastTab = idx;
-                clearAndInit();
-            }));
-            tx += tw + 6;
+            Slot s = new Slot();
+            s.kind = TAB; s.index = i; s.text = TABS[i];
+            s.w = textRenderer.getWidth(TABS[i]) + 22; s.h = 18;
+            s.x = tx; s.y = py + 40;
+            slots.add(s);
+            tx += s.w + 6;
         }
 
         if (tab >= 2) return;
@@ -84,23 +98,70 @@ public class MangoScreen extends Screen {
             Module m = mods.get(i);
             int x = px + pad + (i % 2) * (cw + gap);
             int y = y0 + (i / 2) * (ch + gap);
+            int chipW = m.hasStyles() ? 62 : 0;
+
+            Slot card = new Slot();
+            card.kind = CARD; card.m = m; card.text = desc(m.name);
+            card.x = x; card.y = y; card.h = ch;
+            card.w = m.hasStyles() ? cw - chipW - 3 : cw;
+            slots.add(card);
+
             if (m.hasStyles()) {
-                int chipW = 62;
-                addDrawableChild(new StyleChip(x + cw - chipW, y, chipW, ch, m));
-                addDrawableChild(new ModuleCard(x, y, cw - chipW - 3, ch, m, desc(m.name)));
-            } else {
-                addDrawableChild(new ModuleCard(x, y, cw, ch, m, desc(m.name)));
+                Slot chip = new Slot();
+                chip.kind = CHIP; chip.m = m;
+                chip.x = x + cw - chipW; chip.y = y; chip.w = chipW; chip.h = ch;
+                slots.add(chip);
             }
         }
     }
 
+    @Override
+    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
+        super.render(ctx, mouseX, mouseY, delta);
+
+        long now = System.nanoTime();
+        float dt = Math.min((now - lastNs) / 1e9f, 0.1f);
+        lastNs = now;
+
+        drawPanel(ctx);
+        for (Slot s : slots) {
+            switch (s.kind) {
+                case TAB -> drawTab(ctx, s, mouseX, mouseY);
+                case CARD -> drawCard(ctx, s, mouseX, mouseY, dt);
+                default -> drawChip(ctx, s, mouseX, mouseY);
+            }
+        }
+
+        // click handling (left mouse button, edge-triggered)
+        long handle = MinecraftClient.getInstance().getWindow().getHandle();
+        boolean left = GLFW.glfwGetMouseButton(handle, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
+        if (left && !wasLeft) click(mouseX, mouseY);
+        wasLeft = left;
+    }
+
+    private void click(int mx, int my) {
+        for (Slot s : slots) {
+            if (!s.contains(mx, my)) continue;
+            switch (s.kind) {
+                case TAB -> {
+                    tab = s.index;
+                    lastTab = s.index;
+                    clearAndInit();
+                }
+                case CARD -> s.m.toggle();
+                default -> s.m.cycleStyle();
+            }
+            return;
+        }
+    }
+
+    // ------------------------------------------------------------------ drawing
+
     private void drawPanel(DrawContext ctx) {
         TextRenderer tr = textRenderer;
-        // glow, border, body
         Ui.rr(ctx, px - 3, py - 3, px + pw + 3, py + ph + 3, 0x30FF9800);
         Ui.rr(ctx, px - 1, py - 1, px + pw + 1, py + ph + 1, 0xFF4A3410);
         Ui.rr(ctx, px, py, px + pw, py + ph, 0xF2101014);
-        // header band + orange accent
         ctx.fillGradient(px + 2, py + 2, px + pw - 2, py + 34, 0xFF2A1D0A, 0xFF14110C);
         ctx.fill(px + 2, py + 1, px + pw - 2, py + 3, 0xFFFF9800);
 
@@ -145,100 +206,56 @@ public class MangoScreen extends Screen {
         }
     }
 
+    private void drawTab(DrawContext ctx, Slot s, int mx, int my) {
+        TextRenderer tr = textRenderer;
+        boolean active = s.index == tab;
+        boolean hov = s.contains(mx, my);
+        int bg = active ? 0xFFFF9800 : (hov ? 0xFF2E2E36 : 0xFF1E1E24);
+        Ui.rr(ctx, s.x, s.y, s.x + s.w, s.y + s.h, bg);
+        int tc = active ? 0xFF1A1206 : (hov ? 0xFFFFFFFF : 0xFF9A9AA4);
+        ctx.drawTextWithShadow(tr, s.text, s.x + (s.w - tr.getWidth(s.text)) / 2, s.y + (s.h - 8) / 2, tc);
+    }
+
+    private void drawCard(DrawContext ctx, Slot s, int mx, int my, float dt) {
+        TextRenderer tr = textRenderer;
+        Module m = s.m;
+        float target = m.isEnabled() ? 1f : 0f;
+        float anim = ANIM.getOrDefault(m.name, target);
+        anim += (target - anim) * Math.min(1f, dt * 14f);
+        ANIM.put(m.name, anim);
+
+        boolean hov = s.contains(mx, my);
+        int border = Ui.lerp(0xFF2A2A30, 0xFFFF9800, anim * 0.9f);
+        int fill = hov ? Ui.lerp(0xFF23232B, 0xFF35260F, anim) : Ui.lerp(0xFF1B1B20, 0xFF2B1E0C, anim);
+        Ui.rr(ctx, s.x, s.y, s.x + s.w, s.y + s.h, border);
+        Ui.rr(ctx, s.x + 1, s.y + 1, s.x + s.w - 1, s.y + s.h - 1, fill);
+
+        ctx.drawTextWithShadow(tr, m.name, s.x + 9, s.y + 6, Ui.lerp(0xFFE0E0E0, 0xFFFFD54F, anim));
+        ctx.drawTextWithShadow(tr, tr.trimToWidth(s.text, s.w - 50), s.x + 9, s.y + 17, 0xFF8A8A94);
+
+        int sx = s.x + s.w - 30, sy = s.y + (s.h - 12) / 2;
+        Ui.rr(ctx, sx, sy, sx + 24, sy + 12, Ui.lerp(0xFF3A3A42, 0xFFFF9800, anim));
+        int kx = sx + 2 + (int) (anim * 12);
+        Ui.rr(ctx, kx, sy + 2, kx + 8, sy + 10, 0xFFFFFFFF);
+    }
+
+    private void drawChip(DrawContext ctx, Slot s, int mx, int my) {
+        TextRenderer tr = textRenderer;
+        boolean hov = s.contains(mx, my);
+        Ui.rr(ctx, s.x, s.y, s.x + s.w, s.y + s.h, hov ? 0xFFFF9800 : 0xFF3A2A12);
+        Ui.rr(ctx, s.x + 1, s.y + 1, s.x + s.w - 1, s.y + s.h - 1, hov ? 0xFF3A2A12 : 0xFF1B1B20);
+        String cap = "STYLE";
+        ctx.drawTextWithShadow(tr, cap, s.x + (s.w - tr.getWidth(cap)) / 2, s.y + 5, 0xFF7A7A84);
+        String name = s.m.styleName();
+        ctx.drawTextWithShadow(tr, name, s.x + (s.w - tr.getWidth(name)) / 2, s.y + 17, 0xFFFFB74D);
+    }
+
     @Override
     public void tick() {
         // close with Right Shift again (needs a fresh press after the menu opened)
         long handle = MinecraftClient.getInstance().getWindow().getHandle();
         boolean down = GLFW.glfwGetKey(handle, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
-        if (down && !wasDown) { close(); return; }
-        wasDown = down;
-    }
-
-    @Override
-    public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
-        super.render(ctx, mouseX, mouseY, delta);
-    }
-
-    // ------------------------------------------------------------------ widgets
-
-    private static final class TabButton extends ButtonWidget {
-        private final String label;
-        private final boolean active;
-
-        TabButton(int x, int y, int w, int h, String label, boolean active, PressAction onPress) {
-            super(x, y, w, h, Text.literal(label), onPress, DEFAULT_NARRATION_SUPPLIER);
-            this.label = label;
-            this.active = active;
-        }
-
-        @Override
-        public void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
-            TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            int bg = active ? 0xFFFF9800 : (isHovered() ? 0xFF2E2E36 : 0xFF1E1E24);
-            Ui.rr(ctx, x, y, x + w, y + h, bg);
-            int tc = active ? 0xFF1A1206 : (isHovered() ? 0xFFFFFFFF : 0xFF9A9AA4);
-            ctx.drawTextWithShadow(tr, label, x + (w - tr.getWidth(label)) / 2, y + (h - 8) / 2, tc);
-        }
-    }
-
-    private static final class ModuleCard extends ButtonWidget {
-        private final Module m;
-        private final String desc;
-        private float anim;
-        private long last = System.nanoTime();
-
-        ModuleCard(int x, int y, int w, int h, Module m, String desc) {
-            super(x, y, w, h, Text.literal(m.name), b -> m.toggle(), DEFAULT_NARRATION_SUPPLIER);
-            this.m = m;
-            this.desc = desc;
-            this.anim = m.isEnabled() ? 1f : 0f;
-        }
-
-        @Override
-        public void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
-            long now = System.nanoTime();
-            float dt = Math.min((now - last) / 1e9f, 0.1f);
-            last = now;
-            anim += ((m.isEnabled() ? 1f : 0f) - anim) * Math.min(1f, dt * 14f);
-
-            TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            boolean hov = isHovered();
-            int border = Ui.lerp(0xFF2A2A30, 0xFFFF9800, anim * 0.9f);
-            int fill = hov ? Ui.lerp(0xFF23232B, 0xFF35260F, anim) : Ui.lerp(0xFF1B1B20, 0xFF2B1E0C, anim);
-            Ui.rr(ctx, x, y, x + w, y + h, border);
-            Ui.rr(ctx, x + 1, y + 1, x + w - 1, y + h - 1, fill);
-
-            ctx.drawTextWithShadow(tr, m.name, x + 9, y + 6, Ui.lerp(0xFFE0E0E0, 0xFFFFD54F, anim));
-            ctx.drawTextWithShadow(tr, tr.trimToWidth(desc, w - 50), x + 9, y + 17, 0xFF8A8A94);
-
-            int sx = x + w - 30, sy = y + (h - 12) / 2;
-            Ui.rr(ctx, sx, sy, sx + 24, sy + 12, Ui.lerp(0xFF3A3A42, 0xFFFF9800, anim));
-            int kx = sx + 2 + (int) (anim * 12);
-            Ui.rr(ctx, kx, sy + 2, kx + 8, sy + 10, 0xFFFFFFFF);
-        }
-    }
-
-    private static final class StyleChip extends ButtonWidget {
-        private final Module m;
-
-        StyleChip(int x, int y, int w, int h, Module m) {
-            super(x, y, w, h, Text.literal("Style"), b -> m.cycleStyle(), DEFAULT_NARRATION_SUPPLIER);
-            this.m = m;
-        }
-
-        @Override
-        public void renderWidget(DrawContext ctx, int mouseX, int mouseY, float delta) {
-            TextRenderer tr = MinecraftClient.getInstance().textRenderer;
-            int x = getX(), y = getY(), w = getWidth(), h = getHeight();
-            boolean hov = isHovered();
-            Ui.rr(ctx, x, y, x + w, y + h, hov ? 0xFFFF9800 : 0xFF3A2A12);
-            Ui.rr(ctx, x + 1, y + 1, x + w - 1, y + h - 1, hov ? 0xFF3A2A12 : 0xFF1B1B20);
-            String cap = "STYLE";
-            ctx.drawTextWithShadow(tr, cap, x + (w - tr.getWidth(cap)) / 2, y + 5, 0xFF7A7A84);
-            String s = m.styleName();
-            ctx.drawTextWithShadow(tr, s, x + (w - tr.getWidth(s)) / 2, y + 17, 0xFFFFB74D);
-        }
+        if (down && !wasShift) { close(); return; }
+        wasShift = down;
     }
 }
