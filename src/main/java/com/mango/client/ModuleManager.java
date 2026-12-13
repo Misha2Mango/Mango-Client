@@ -1,30 +1,26 @@
 package com.mango.client;
 
+import com.mango.client.module.Keys;
 import com.mango.client.module.Module;
 import com.mango.client.module.*;
-import net.fabricmc.fabric.api.client.keybinding.v1.KeyBindingHelper;
 import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.option.KeyBinding;
-import net.minecraft.client.util.InputUtil;
-import net.minecraft.util.Identifier;
 import org.lwjgl.glfw.GLFW;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public class ModuleManager {
-    private static final KeyBinding.Category CATEGORY =
-            KeyBinding.Category.create(Identifier.of("mangoclient", "main"));
-
     public record Bound(Module module) {}
     public final List<Bound> modules = new ArrayList<>();
-    private KeyBinding menuKey;
+    /** Key that opens the menu (change it in the Binds tab). */
+    public int menuKey = GLFW.GLFW_KEY_RIGHT_SHIFT;
+
+    private boolean menuWasDown = true;
+    private final Map<Module, Boolean> wasDown = new HashMap<>();
 
     public void init() {
-        // The ONLY keybind: Right Shift opens the menu.
-        menuKey = KeyBindingHelper.registerKeyBinding(new KeyBinding(
-                "key.mango.menu", InputUtil.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, CATEGORY));
-
         modules.add(new Bound(new Fly()));
         modules.add(new Bound(new Speed()));
         modules.add(new Bound(new Sprint()));
@@ -37,6 +33,7 @@ public class ModuleManager {
         modules.add(new Bound(new Particles()));
         modules.add(new Bound(new Sky()));
         modules.add(new Bound(new Freecam()));
+        Config.load(this);
     }
 
     public void preTick() {
@@ -47,11 +44,21 @@ public class ModuleManager {
 
     public void tick() {
         MinecraftClient mc = MinecraftClient.getInstance();
-        while (menuKey.wasPressed()) {
-            if (mc.currentScreen == null) mc.setScreen(new MangoScreen(this));
-        }
+
+        // Keys.down() is always false while any screen (menu, chat, inventory) is open
+        boolean menuDown = Keys.down(menuKey);
+        if (menuDown && !menuWasDown && mc.currentScreen == null) mc.setScreen(new MangoScreen(this));
+        menuWasDown = menuDown;
+
         for (Bound b : modules) {
-            if (b.module().isEnabled()) b.module().onTick();
+            Module m = b.module();
+            if (m.key > 0) {
+                boolean down = Keys.down(m.key);
+                boolean was = wasDown.getOrDefault(m, false);
+                if (down && !was) m.toggle();
+                wasDown.put(m, down);
+            }
+            if (m.isEnabled()) m.onTick();
         }
     }
 }

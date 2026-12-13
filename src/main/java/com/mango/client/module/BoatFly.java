@@ -25,6 +25,8 @@ public class BoatFly extends Module {
 
     @Override
     public void onTick() {
+        // when BoatNoClip is on it moves the boat itself (using these same speeds)
+        if (BoatNoClip.INSTANCE != null && BoatNoClip.INSTANCE.isEnabled()) return;
         var p = mc.player;
         Entity boat = boatOf(p);
         if (boat == null) return;

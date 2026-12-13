@@ -8,6 +8,8 @@ public abstract class Module {
     private boolean enabled;
     /** Index of the selected style (only used by modules that return styles()). */
     public int style;
+    /** GLFW key code that toggles this module, or -1 for none. */
+    public int key = -1;
 
     protected Module(String name) { this.name = name; }
 
@@ -28,6 +30,8 @@ public abstract class Module {
     /** Modules with selectable looks return their style names here. */
     public String[] styles() { return null; }
     public boolean hasStyles() { return styles() != null; }
+    /** Small caption shown above the style name in the menu. */
+    public String styleLabel() { return "STYLE"; }
 
     public String styleName() {
         String[] s = styles();

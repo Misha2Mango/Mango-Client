@@ -15,21 +15,23 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * The Mango Client menu (Right Shift). Tabs, cards with animated switches, style chips.
+ * The Mango Client menu. Tabs, cards with animated switches, style chips and a keybind editor.
  * Everything is drawn and click-tested here, so it doesn't depend on Minecraft's button classes.
  */
 public class MangoScreen extends Screen {
-    private static final String[] TABS = {"Movement", "Render", "Packs"};
+    private static final String[] TABS = {"Movement", "Render", "Binds", "Packs"};
+    private static final int T_MOVE = 0, T_RENDER = 1, T_BINDS = 2, T_PACKS = 3;
     private static final Set<String> MOVEMENT =
             Set.of("Fly", "Speed", "Sprint", "NoFall", "BoatFly", "BoatNoClip", "Freecam");
     private static final Map<String, Float> ANIM = new HashMap<>();
     private static int lastTab = 0;
 
-    private static final int TAB = 0, CARD = 1, CHIP = 2;
+    private static final int TAB = 0, CARD = 1, CHIP = 2, BIND = 3;
 
     private static final class Slot {
         int kind, x, y, w, h, index;
-        Module m;
+        Module m;          // null for the "Menu" row in the Binds tab
+        boolean menuRow;
         String text = "";
         boolean contains(int mx, int my) { return mx >= x && mx < x + w && my >= y && my < y + h; }
     }
@@ -39,8 +41,12 @@ public class MangoScreen extends Screen {
     private int tab = lastTab;
     private boolean wasShift = true;
     private boolean wasLeft = true;
+    private boolean wasRight = true;
     private long lastNs = System.nanoTime();
     private int px, py, pw, ph;
+
+    private Slot listening = null;
+    private final boolean[] prevKeys = new boolean[KeyNames.VALID.length];
 
     public MangoScreen(ModuleManager mgr) {
         super(Text.literal("Mango Client"));
@@ -54,11 +60,11 @@ public class MangoScreen extends Screen {
             case "Sprint" -> "Always sprint when moving";
             case "NoFall" -> "No fall damage";
             case "BoatFly" -> "Fly boats. Shift up, Ctrl down";
-            case "BoatNoClip" -> "Boats pass through blocks";
+            case "BoatNoClip" -> "Ghost boat through blocks";
             case "Freecam" -> "Detach the camera from you";
             case "Fullbright" -> "See clearly in the dark";
             case "StorageESP" -> "Boxes around storage blocks";
-            case "BaseFinder" -> "Scan chunks for bases";
+            case "BaseFinder" -> "Find bases, ignore structures";
             case "Particles" -> "Particles floating around you";
             case "Sky" -> "Coloured sky glow and stars";
             default -> "";
@@ -83,12 +89,15 @@ public class MangoScreen extends Screen {
             tx += s.w + 6;
         }
 
-        if (tab >= 2) return;
+        if (tab == T_BINDS) layoutBinds();
+        else if (tab <= T_RENDER) layoutCards();
+    }
 
+    private void layoutCards() {
         List<Module> mods = new ArrayList<>();
         for (ModuleManager.Bound b : mgr.modules) {
             boolean move = MOVEMENT.contains(b.module().name);
-            if ((tab == 0) == move) mods.add(b.module());
+            if ((tab == T_MOVE) == move) mods.add(b.module());
         }
 
         int pad = 12, gap = 6, ch = 30;
@@ -115,6 +124,26 @@ public class MangoScreen extends Screen {
         }
     }
 
+    private void layoutBinds() {
+        int pad = 12, gap = 6, rh = 19, rg = 3;
+        int cw = (pw - pad * 2 - gap) / 2;
+        int y0 = py + 68;
+        int total = mgr.modules.size() + 1;
+        for (int i = 0; i < total; i++) {
+            Slot s = new Slot();
+            s.kind = BIND;
+            s.menuRow = i == 0;
+            s.m = i == 0 ? null : mgr.modules.get(i - 1).module();
+            s.text = s.menuRow ? "Open Menu" : s.m.name;
+            s.x = px + pad + (i % 2) * (cw + gap);
+            s.y = y0 + (i / 2) * (rh + rg);
+            s.w = cw; s.h = rh;
+            slots.add(s);
+        }
+    }
+
+    // ------------------------------------------------------------------ frame
+
     @Override
     public void render(DrawContext ctx, int mouseX, int mouseY, float delta) {
         super.render(ctx, mouseX, mouseY, delta);
@@ -128,30 +157,81 @@ public class MangoScreen extends Screen {
             switch (s.kind) {
                 case TAB -> drawTab(ctx, s, mouseX, mouseY);
                 case CARD -> drawCard(ctx, s, mouseX, mouseY, dt);
-                default -> drawChip(ctx, s, mouseX, mouseY);
+                case CHIP -> drawChip(ctx, s, mouseX, mouseY);
+                default -> drawBind(ctx, s, mouseX, mouseY);
             }
         }
 
-        // click handling (left mouse button, edge-triggered)
         long handle = MinecraftClient.getInstance().getWindow().getHandle();
+
+        // while rebinding: take the next key press
+        if (listening != null) pollBindKey(handle);
+
+        // mouse clicks (edge-triggered)
         boolean left = GLFW.glfwGetMouseButton(handle, GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-        if (left && !wasLeft) click(mouseX, mouseY);
+        if (left && !wasLeft) click(mouseX, mouseY, false);
         wasLeft = left;
+        boolean right = GLFW.glfwGetMouseButton(handle, GLFW.GLFW_MOUSE_BUTTON_RIGHT) == GLFW.GLFW_PRESS;
+        if (right && !wasRight) click(mouseX, mouseY, true);
+        wasRight = right;
     }
 
-    private void click(int mx, int my) {
-        for (Slot s : slots) {
-            if (!s.contains(mx, my)) continue;
-            switch (s.kind) {
-                case TAB -> {
-                    tab = s.index;
-                    lastTab = s.index;
-                    clearAndInit();
-                }
-                case CARD -> s.m.toggle();
-                default -> s.m.cycleStyle();
-            }
+    private void startListening(Slot s) {
+        listening = s;
+        long handle = MinecraftClient.getInstance().getWindow().getHandle();
+        for (int i = 0; i < prevKeys.length; i++) {
+            prevKeys[i] = GLFW.glfwGetKey(handle, KeyNames.VALID[i]) == GLFW.GLFW_PRESS;
+        }
+    }
+
+    private void pollBindKey(long handle) {
+        for (int i = 0; i < KeyNames.VALID.length; i++) {
+            int k = KeyNames.VALID[i];
+            boolean down = GLFW.glfwGetKey(handle, k) == GLFW.GLFW_PRESS;
+            if (down && !prevKeys[i]) { applyKey(listening, k); return; }
+            prevKeys[i] = down;
+        }
+    }
+
+    private void applyKey(Slot s, int k) {
+        boolean clear = k == GLFW.GLFW_KEY_BACKSPACE || k == GLFW.GLFW_KEY_DELETE;
+        if (s.menuRow) mgr.menuKey = clear ? GLFW.GLFW_KEY_RIGHT_SHIFT : k;
+        else s.m.key = clear ? -1 : k;
+        listening = null;
+        Config.save(mgr);
+    }
+
+    private void clearBind(Slot s) {
+        if (s.menuRow) mgr.menuKey = GLFW.GLFW_KEY_RIGHT_SHIFT;
+        else s.m.key = -1;
+        listening = null;
+        Config.save(mgr);
+    }
+
+    private void click(int mx, int my, boolean rightClick) {
+        Slot hit = null;
+        for (Slot s : slots) if (s.contains(mx, my)) { hit = s; break; }
+
+        if (rightClick) {
+            if (hit != null && hit.kind == BIND) clearBind(hit);
+            else listening = null;
             return;
+        }
+        if (hit == null) { listening = null; return; }
+
+        switch (hit.kind) {
+            case TAB -> {
+                listening = null;
+                tab = hit.index;
+                lastTab = hit.index;
+                clearAndInit();
+            }
+            case CARD -> { listening = null; hit.m.toggle(); }
+            case CHIP -> { listening = null; hit.m.cycleStyle(); Config.save(mgr); }
+            default -> {
+                if (listening == hit) listening = null;
+                else startListening(hit);
+            }
         }
     }
 
@@ -168,12 +248,19 @@ public class MangoScreen extends Screen {
         Hud.drawMangoIcon(ctx, px + 12, py + 8, 2);
         Hud.drawMango(ctx, tr, "Mango Client", px + 36, py + 9);
         ctx.drawTextWithShadow(tr, "single player utility client", px + 36, py + 21, 0xFF8A7A5A);
-        String close = "Right Shift to close";
+        String close = KeyNames.name(mgr.menuKey) + " to close";
         ctx.drawTextWithShadow(tr, close, px + pw - 12 - tr.getWidth(close), py + 14, 0xFF7A7A84);
 
         ctx.fill(px + 10, py + 62, px + pw - 10, py + 63, 0xFF2A2A30);
 
-        if (tab >= 2) drawPacksTab(ctx, tr);
+        if (tab == T_PACKS) drawPacksTab(ctx, tr);
+        if (tab == T_BINDS) {
+            String hint = listening != null
+                    ? "Press the key you want...  (Backspace = clear, click again = cancel)"
+                    : "Click a row, then press a key.  Right-click or Backspace clears it.";
+            ctx.drawTextWithShadow(tr, tr.trimToWidth(hint, pw - 24), px + 12, py + ph - 26,
+                    listening != null ? 0xFFFFB74D : 0xFF8A8A94);
+        }
 
         int on = 0;
         for (ModuleManager.Bound b : mgr.modules) if (b.module().isEnabled()) on++;
@@ -231,6 +318,10 @@ public class MangoScreen extends Screen {
         Ui.rr(ctx, s.x + 1, s.y + 1, s.x + s.w - 1, s.y + s.h - 1, fill);
 
         ctx.drawTextWithShadow(tr, m.name, s.x + 9, s.y + 6, Ui.lerp(0xFFE0E0E0, 0xFFFFD54F, anim));
+        if (m.key > 0) {
+            String tag = "[" + KeyNames.name(m.key) + "]";
+            ctx.drawTextWithShadow(tr, tag, s.x + 9 + tr.getWidth(m.name) + 5, s.y + 6, 0xFF6F6F7A);
+        }
         ctx.drawTextWithShadow(tr, tr.trimToWidth(s.text, s.w - 50), s.x + 9, s.y + 17, 0xFF8A8A94);
 
         int sx = s.x + s.w - 30, sy = s.y + (s.h - 12) / 2;
@@ -244,18 +335,47 @@ public class MangoScreen extends Screen {
         boolean hov = s.contains(mx, my);
         Ui.rr(ctx, s.x, s.y, s.x + s.w, s.y + s.h, hov ? 0xFFFF9800 : 0xFF3A2A12);
         Ui.rr(ctx, s.x + 1, s.y + 1, s.x + s.w - 1, s.y + s.h - 1, hov ? 0xFF3A2A12 : 0xFF1B1B20);
-        String cap = "STYLE";
+        String cap = s.m.styleLabel();
         ctx.drawTextWithShadow(tr, cap, s.x + (s.w - tr.getWidth(cap)) / 2, s.y + 5, 0xFF7A7A84);
         String name = s.m.styleName();
         ctx.drawTextWithShadow(tr, name, s.x + (s.w - tr.getWidth(name)) / 2, s.y + 17, 0xFFFFB74D);
     }
 
+    private void drawBind(DrawContext ctx, Slot s, int mx, int my) {
+        TextRenderer tr = textRenderer;
+        boolean hov = s.contains(mx, my);
+        boolean lis = listening == s;
+        int key = s.menuRow ? mgr.menuKey : s.m.key;
+
+        Ui.rr(ctx, s.x, s.y, s.x + s.w, s.y + s.h, lis ? 0xFFFF9800 : (hov ? 0xFF3A3A44 : 0xFF2A2A30));
+        Ui.rr(ctx, s.x + 1, s.y + 1, s.x + s.w - 1, s.y + s.h - 1, hov || lis ? 0xFF24242C : 0xFF1B1B20);
+        ctx.drawTextWithShadow(tr, s.text, s.x + 8, s.y + 6, s.menuRow ? 0xFFFFD54F : 0xFFE0E0E0);
+
+        String label;
+        int color;
+        if (lis) {
+            boolean blink = (System.currentTimeMillis() / 400) % 2 == 0;
+            label = blink ? "Press a key..." : "Press a key";
+            color = 0xFFFFB74D;
+        } else if (key < 0) {
+            label = "None";
+            color = 0xFF6A6A74;
+        } else {
+            label = KeyNames.name(key);
+            color = 0xFFFF9800;
+        }
+        int cw = Math.max(48, tr.getWidth(label) + 14);
+        int cx = s.x + s.w - cw - 4;
+        Ui.rr(ctx, cx, s.y + 3, cx + cw, s.y + s.h - 3, lis ? 0xFF3A2A12 : 0xFF121216);
+        ctx.drawTextWithShadow(tr, label, cx + (cw - tr.getWidth(label)) / 2, s.y + 6, color);
+    }
+
     @Override
     public void tick() {
-        // close with Right Shift again (needs a fresh press after the menu opened)
+        // close with the menu key again (needs a fresh press; ignored while rebinding)
         long handle = MinecraftClient.getInstance().getWindow().getHandle();
-        boolean down = GLFW.glfwGetKey(handle, GLFW.GLFW_KEY_RIGHT_SHIFT) == GLFW.GLFW_PRESS;
-        if (down && !wasShift) { close(); return; }
+        boolean down = GLFW.glfwGetKey(handle, mgr.menuKey) == GLFW.GLFW_PRESS;
+        if (down && !wasShift && listening == null) { close(); return; }
         wasShift = down;
     }
 }
