@@ -31,7 +31,7 @@ public class BaseFinder extends Module {
     private static final int THRESHOLD = 14;
     private static final int TYPE_CAP = 10;
     private static final int PER_TICK = 2;
-    private static final int MAX_RADIUS = 12;
+    private static final int MAX_RADIUS = 10;
     private static final int HIT_CAP = 64;
 
     // alert sounds: Bell, Pling, Chime, Alarm, Silent
@@ -41,8 +41,9 @@ public class BaseFinder extends Module {
     private static final float[][] PITCH = {{1.0f, 1.26f, 1.5f}, {1.0f, 1.5f}, {1.2f, 1.6f, 2.0f}, {0.8f, 0.8f, 0.8f}};
     private static final int[][] DELAY = {{0, 4, 8}, {0, 5}, {0, 4, 8}, {0, 8, 16}};
 
-    private record Rule(int weight, int cat, int color) {}
-    private static final Rule NONE = new Rule(0, 0, 0);
+    private record Rule(int weight, int cat, int color, boolean marker) {}
+    private static final Rule NONE = new Rule(0, 0, 0, false);
+    private static final Rule MARKER = new Rule(0, 0, 0, true);
     private static final Map<Block, Rule> RULES = new HashMap<>();
 
     private static final int CHEST = 1, ENDER = 2, SHULKER = 3, STORAGE = 4, SUS = 5;
@@ -54,7 +55,7 @@ public class BaseFinder extends Module {
 
     private static class Info {
         int cx, cz, score, minY, maxY;
-        boolean suspicious;
+        boolean suspicious, hasMarker;
         int chests, enders, shulkers, storage, susBlocks;
         List<Hit> hits = new ArrayList<>();
     }
@@ -70,6 +71,8 @@ public class BaseFinder extends Module {
     private final Set<Long> structureChunks = ConcurrentHashMap.newKeySet();
     private volatile boolean structuresReady = false;
     private final List<Note> notes = new ArrayList<>();
+    /** chunks that contain structure-only marker blocks (found by scanning) */
+    private final Set<Long> markerChunks = new HashSet<>();
     private Object lastWorld;
 
     public BaseFinder() {
@@ -114,18 +117,32 @@ public class BaseFinder extends Module {
         return r;
     }
 
+    /** Blocks that only exist in generated structures (or can't be obtained in survival). */
+    private static boolean isMarker(String id) {
+        switch (id) {
+            case "vault": case "trial_spawner": case "heavy_core":
+            case "end_portal_frame": case "end_portal": case "end_gateway":
+            case "reinforced_deepslate": case "spawner": case "bell":
+            case "suspicious_sand": case "suspicious_gravel": case "gilded_blackstone":
+                return true;
+            default:
+                return id.startsWith("infested_");
+        }
+    }
+
     private static Rule makeRule(String id) {
-        if (id.equals("ender_chest"))            return new Rule(6, ENDER, 0xFFA64DFF);
-        if (id.endsWith("shulker_box"))          return new Rule(5, SHULKER, 0xFFFF66CC);
-        if (id.equals("chest"))                  return new Rule(3, CHEST, 0xFFFF9800);
-        if (id.equals("trapped_chest"))          return new Rule(3, CHEST, 0xFFFF2D2D);
-        if (id.equals("barrel"))                 return new Rule(1, STORAGE, 0xFF9C6B3A);
-        if (id.equals("hopper"))                 return new Rule(3, STORAGE, 0xFF8A8A8A);
-        if (id.equals("dropper") || id.equals("dispenser")) return new Rule(2, STORAGE, 0xFFBDBDBD);
+        if (isMarker(id)) return MARKER;
+        if (id.equals("ender_chest"))            return new Rule(6, ENDER, 0xFFA64DFF, false);
+        if (id.endsWith("shulker_box"))          return new Rule(5, SHULKER, 0xFFFF66CC, false);
+        if (id.equals("chest"))                  return new Rule(3, CHEST, 0xFFFF9800, false);
+        if (id.equals("trapped_chest"))          return new Rule(3, CHEST, 0xFFFF2D2D, false);
+        if (id.equals("barrel"))                 return new Rule(1, STORAGE, 0xFF9C6B3A, false);
+        if (id.equals("hopper"))                 return new Rule(3, STORAGE, 0xFF8A8A8A, false);
+        if (id.equals("dropper") || id.equals("dispenser")) return new Rule(2, STORAGE, 0xFFBDBDBD, false);
         if (id.equals("furnace") || id.equals("blast_furnace") || id.equals("smoker"))
-                                                 return new Rule(1, STORAGE, 0xFFD0D0D0);
+                                                 return new Rule(1, STORAGE, 0xFFD0D0D0, false);
         int w = susWeight(id);
-        if (w > 0) return new Rule(w, SUS, 0xFFFF5252);
+        if (w > 0) return new Rule(w, SUS, 0xFFFF5252, false);
         return NONE;
     }
 
@@ -161,6 +178,18 @@ public class BaseFinder extends Module {
     }
 
     // ------------------------------------------------------------ scanning
+
+    /** True if this chunk or any neighbour belongs to a generated structure. */
+    private boolean ignored(long k) {
+        int cx = keyX(k), cz = keyZ(k);
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                long n = key(cx + dx, cz + dz);
+                if (structureChunks.contains(n) || markerChunks.contains(n)) return true;
+            }
+        }
+        return false;
+    }
 
     private static long key(int cx, int cz) { return ((long) cz << 32) | (cx & 0xFFFFFFFFL); }
     private static int keyX(long k) { return (int) k; }
@@ -221,7 +250,7 @@ public class BaseFinder extends Module {
         }
 
         if (mc.world != lastWorld) {
-            infos.clear(); notified.clear(); queue.clear(); structureChunks.clear();
+            infos.clear(); notified.clear(); queue.clear(); structureChunks.clear(); markerChunks.clear();
             structuresReady = false;
             lastWorld = mc.world;
         }
@@ -237,8 +266,16 @@ public class BaseFinder extends Module {
             if (wc == null || wc instanceof EmptyChunk) continue;
             Info info = analyze(wc, cx, cz);
             infos.put(k, info);
-            if (info.suspicious && notified.add(k)) announce(info);
+            if (info.hasMarker) markerChunks.add(k); else markerChunks.remove(k);
             done++;
+        }
+
+        // announce once a full pass is finished, so structure info is complete first
+        if (queue.isEmpty()) {
+            for (Map.Entry<Long, Info> e : infos.entrySet()) {
+                Info i = e.getValue();
+                if (i.suspicious && !ignored(e.getKey()) && notified.add(e.getKey())) announce(i);
+            }
         }
     }
 
@@ -262,6 +299,7 @@ public class BaseFinder extends Module {
                         if (st.isAir()) continue;
                         Block b = st.getBlock();
                         Rule r = rule(b);
+                        if (r.marker()) info.hasMarker = true;
                         if (r.weight() == 0) continue;
 
                         counts.merge(b, 1, Integer::sum);
@@ -308,9 +346,11 @@ public class BaseFinder extends Module {
 
     public String status() {
         int sus = 0;
-        for (Info i : infos.values()) if (i.suspicious) sus++;
-        return "BaseFinder: " + infos.size() + " chunks scanned, " + sus + " sus, "
-                + structureChunks.size() + " structure chunks ignored";
+        for (Map.Entry<Long, Info> e : infos.entrySet()) {
+            if (e.getValue().suspicious && !ignored(e.getKey())) sus++;
+        }
+        return "BaseFinder: " + infos.size() + " scanned, " + sus + " sus | ignoring "
+                + structureChunks.size() + " structure + " + markerChunks.size() + " marker chunks";
     }
 
     // ------------------------------------------------------------ drawing
@@ -321,7 +361,9 @@ public class BaseFinder extends Module {
 
         final double px = mc.player.getX(), pz = mc.player.getZ();
         List<Info> list = new ArrayList<>();
-        for (Info i : INSTANCE.infos.values()) if (i.suspicious) list.add(i);
+        for (Map.Entry<Long, Info> e : INSTANCE.infos.entrySet()) {
+            if (e.getValue().suspicious && !INSTANCE.ignored(e.getKey())) list.add(e.getValue());
+        }
         if (list.isEmpty()) return;
         list.sort(Comparator.comparingDouble((Info i) -> {
             double dx = i.cx * 16 + 8 - px, dz = i.cz * 16 + 8 - pz;
