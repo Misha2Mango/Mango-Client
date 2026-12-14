@@ -30,6 +30,9 @@ public abstract class Module {
     /** Modules with selectable looks return their style names here. */
     public String[] styles() { return null; }
     public boolean hasStyles() { return styles() != null; }
+    /** If true, the bound key must be HELD for the module to stay on. */
+    public boolean isHold() { return false; }
+
     /** Small caption shown above the style name in the menu. */
     public String styleLabel() { return "STYLE"; }
 

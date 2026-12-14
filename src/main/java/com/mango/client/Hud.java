@@ -4,6 +4,7 @@ import com.mango.client.module.BaseFinder;
 import com.mango.client.module.Freecam;
 import com.mango.client.module.Particles;
 import com.mango.client.module.Sky;
+import com.mango.client.module.Tracers;
 import com.mango.client.module.StorageEsp;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.font.TextRenderer;
@@ -75,6 +76,7 @@ public class Hud {
         // world effects first, then ESP, then the interface on top
         Sky.render(ctx);
         Particles.render(ctx);
+        Tracers.render(ctx);
         StorageEsp.render(ctx);
         BaseFinder.render(ctx);
 

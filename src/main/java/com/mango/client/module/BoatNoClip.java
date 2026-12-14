@@ -17,8 +17,6 @@ import java.util.UUID;
  */
 public class BoatNoClip extends Module {
     public static BoatNoClip INSTANCE;
-    private static final double SPEED = 0.6;
-    private static final double VERTICAL = 0.5;
     private UUID lastBoat;
 
     public BoatNoClip() {
@@ -51,7 +49,8 @@ public class BoatNoClip extends Module {
             var o = mc.options;
             double f = (o.forwardKey.isPressed() ? 1 : 0) - (o.backKey.isPressed() ? 1 : 0);
             double l = (o.leftKey.isPressed() ? 1 : 0) - (o.rightKey.isPressed() ? 1 : 0);
-            double vy = (Keys.shift() ? VERTICAL : 0) - (Keys.ctrl() ? VERTICAL : 0);
+            double vert = BoatFly.vertical();
+            double vy = (Keys.shift() ? vert : 0) - (Keys.ctrl() ? vert : 0);
 
             double minY = mc.world.getBottomY() + 1.0;
             double maxY = mc.world.getBottomY() + mc.world.getHeight() + 64.0;
@@ -63,8 +62,9 @@ public class BoatNoClip extends Module {
                 double len = Math.sqrt(f * f + l * l);
                 f /= len; l /= len;
                 double yaw = Math.toRadians(p.getYaw());
-                vx = (-Math.sin(yaw) * f + Math.cos(yaw) * l) * SPEED;
-                vz = (Math.cos(yaw) * f + Math.sin(yaw) * l) * SPEED;
+                double sp = BoatFly.speed();
+                vx = (-Math.sin(yaw) * f + Math.cos(yaw) * l) * sp;
+                vz = (Math.cos(yaw) * f + Math.sin(yaw) * l) * sp;
             }
             boat.setYaw(p.getYaw());
             boat.setNoGravity(true);

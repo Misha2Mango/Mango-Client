@@ -1,6 +1,5 @@
 package com.mango.client;
 
-import com.mango.client.module.Keys;
 import com.mango.client.module.Module;
 import com.mango.client.module.*;
 import net.minecraft.client.MinecraftClient;
@@ -33,6 +32,9 @@ public class ModuleManager {
         modules.add(new Bound(new Particles()));
         modules.add(new Bound(new Sky()));
         modules.add(new Bound(new Freecam()));
+        modules.add(new Bound(new Freelook()));
+        modules.add(new Bound(new Tracers()));
+        modules.add(new Bound(new ViewModel()));
         Config.load(this);
     }
 
@@ -50,12 +52,20 @@ public class ModuleManager {
         if (menuDown && !menuWasDown && mc.currentScreen == null) mc.setScreen(new MangoScreen(this));
         menuWasDown = menuDown;
 
+        BoatPhysics.sync();
+
         for (Bound b : modules) {
             Module m = b.module();
             if (m.key > 0) {
                 boolean down = Keys.down(m.key);
                 boolean was = wasDown.getOrDefault(m, false);
-                if (down && !was) m.toggle();
+                if (m.isHold()) {
+                    // hold mode: on while the key is held
+                    if (down && !m.isEnabled()) m.toggle();
+                    else if (!down && was && m.isEnabled()) m.toggle();
+                } else if (down && !was) {
+                    m.toggle();
+                }
                 wasDown.put(m, down);
             }
             if (m.isEnabled()) m.onTick();

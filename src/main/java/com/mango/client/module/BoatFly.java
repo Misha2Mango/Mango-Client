@@ -3,14 +3,24 @@ package com.mango.client.module;
 import net.minecraft.entity.Entity;
 import net.minecraft.registry.tag.EntityTypeTags;
 
-/** In a boat: W/A/S/D to move, SHIFT = up, CTRL = down. */
+/** In a boat: W/A/S/D move, Left Shift = up, Ctrl = down. Pick the speed with the SPEED chip. */
 public class BoatFly extends Module {
-    public static final double SPEED = 1.2;
-    public static final double VERTICAL = 0.6;
-
     public static BoatFly INSTANCE;
+    private static final String[] STYLES = {"Normal", "Fast", "Turbo"};
+    private static final double[] SPEEDS = {1.2, 2.4, 4.0};
+    private static final double[] VERT = {0.6, 1.1, 1.8};
 
-    public BoatFly() { super("BoatFly"); INSTANCE = this; }
+    public BoatFly() {
+        super("BoatFly");
+        INSTANCE = this;
+        style = 1; // Fast by default
+    }
+
+    @Override public String[] styles() { return STYLES; }
+    @Override public String styleLabel() { return "SPEED"; }
+
+    public static double speed() { return SPEEDS[(INSTANCE == null ? 1 : INSTANCE.style) % SPEEDS.length]; }
+    public static double vertical() { return VERT[(INSTANCE == null ? 1 : INSTANCE.style) % VERT.length]; }
 
     public static Entity boatOf(net.minecraft.entity.player.PlayerEntity p) {
         Entity v = p == null ? null : p.getVehicle();
@@ -32,15 +42,17 @@ public class BoatFly extends Module {
         var o = mc.options;
         double f = (o.forwardKey.isPressed() ? 1 : 0) - (o.backKey.isPressed() ? 1 : 0);
         double l = (o.leftKey.isPressed() ? 1 : 0) - (o.rightKey.isPressed() ? 1 : 0);
-        double vy = (Keys.shift() ? VERTICAL : 0) - (Keys.ctrl() ? VERTICAL : 0);
+        double vert = vertical();
+        double vy = (Keys.shift() ? vert : 0) - (Keys.ctrl() ? vert : 0);
 
         double vx = 0, vz = 0;
         if (f != 0 || l != 0) {
             double len = Math.sqrt(f * f + l * l);
             f /= len; l /= len;
             double yaw = Math.toRadians(p.getYaw());
-            vx = (-Math.sin(yaw) * f + Math.cos(yaw) * l) * SPEED;
-            vz = (Math.cos(yaw) * f + Math.sin(yaw) * l) * SPEED;
+            double sp = speed();
+            vx = (-Math.sin(yaw) * f + Math.cos(yaw) * l) * sp;
+            vz = (Math.cos(yaw) * f + Math.sin(yaw) * l) * sp;
         }
 
         boat.setYaw(p.getYaw());
@@ -52,6 +64,6 @@ public class BoatFly extends Module {
     @Override
     public void onDisable() {
         Entity boat = boatOf(mc.player);
-        if (boat != null) boat.setNoGravity(false);
+        if (boat != null && (BoatNoClip.INSTANCE == null || !BoatNoClip.INSTANCE.isEnabled())) boat.setNoGravity(false);
     }
 }

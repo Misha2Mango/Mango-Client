@@ -113,6 +113,11 @@ public final class Proj {
         }
     }
 
+    /** Line from just in front of the camera (the crosshair) to a world point. */
+    public static void tracer(DrawContext ctx, double tx, double ty, double tz, int color, int thick, int step) {
+        line(ctx, cx + fx * 0.6, cy + fy * 0.6, cz + fz * 0.6, tx, ty, tz, color, thick, step);
+    }
+
     /** 12-edge wireframe box between two world corners. */
     public static void wire(DrawContext ctx, double x0, double y0, double z0,
                             double x1, double y1, double z1, int color, int thick, int step) {

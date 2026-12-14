@@ -1,6 +1,7 @@
 package com.mango.client.mixin;
 
 import com.mango.client.module.Freecam;
+import com.mango.client.module.Freelook;
 import net.minecraft.client.MinecraftClient;
 import net.minecraft.client.render.Camera;
 import org.spongepowered.asm.mixin.Mixin;
@@ -15,13 +16,24 @@ public abstract class CameraMixin {
     @Shadow protected abstract void setRotation(float yaw, float pitch);
 
     @Inject(method = "update", at = @At("RETURN"))
-    private void mango$freecam(CallbackInfo ci) {
-        Freecam fc = Freecam.INSTANCE;
+    private void mango$camera(CallbackInfo ci) {
         var player = MinecraftClient.getInstance().player;
-        if (fc != null && fc.isEnabled() && player != null) {
+        if (player == null) return;
+
+        Freecam fc = Freecam.INSTANCE;
+        if (fc != null && fc.isEnabled()) {
             fc.applied = true;
             setRotation(player.getYaw(), player.getPitch());
             setPos(fc.x, fc.y, fc.z);
+            return;
+        }
+
+        Freelook fl = Freelook.INSTANCE;
+        if (fl != null && fl.isEnabled()) {
+            fl.applied = true;
+            double[] pos = fl.cameraPos();
+            setRotation(fl.camYaw, fl.camPitch);
+            setPos(pos[0], pos[1], pos[2]);
         }
     }
 }
