@@ -102,7 +102,7 @@ public class BoatNoClip extends Module {
 
         // 3) stay inside the world's height range (the void kills boats)
         Vec3d vel = boat.getVelocity();
-        double minY = mc.world.getBottomY() + 1.0;
+        double minY = mc.world.getBottomY() - 62.0;
         double maxY = mc.world.getBottomY() + mc.world.getHeight() + 64.0;
         double vy2 = vel.y;
         if (now.y + vy2 < minY) vy2 = Math.max(vy2, minY - now.y);
