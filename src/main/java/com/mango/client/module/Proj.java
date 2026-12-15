@@ -20,6 +20,9 @@ public final class Proj {
         Camera cam = mc.gameRenderer.getCamera();
         if (Freecam.INSTANCE != null && Freecam.INSTANCE.isEnabled()) {
             cx = Freecam.INSTANCE.x; cy = Freecam.INSTANCE.y; cz = Freecam.INSTANCE.z;
+        } else if (Freelook.INSTANCE != null && Freelook.INSTANCE.isEnabled() && Freelook.INSTANCE.applied) {
+            double[] fp = Freelook.INSTANCE.cameraPos();
+            cx = fp[0]; cy = fp[1]; cz = fp[2];
         } else {
             cx = mc.player.getX(); cy = mc.player.getEyeY(); cz = mc.player.getZ();
         }

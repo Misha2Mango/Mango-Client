@@ -25,7 +25,7 @@ public class ModuleManager {
         modules.add(new Bound(new Sprint()));
         modules.add(new Bound(new Fullbright()));
         modules.add(new Bound(new Nofall()));
-        modules.add(new Bound(new BoatFly()));
+        modules.add(new Bound(new BoatFly()));      // must stay before BoatNoClip
         modules.add(new Bound(new BoatNoClip()));
         modules.add(new Bound(new StorageEsp()));
         modules.add(new Bound(new BaseFinder()));
@@ -35,6 +35,9 @@ public class ModuleManager {
         modules.add(new Bound(new Freelook()));
         modules.add(new Bound(new Tracers()));
         modules.add(new Bound(new ViewModel()));
+        modules.add(new Bound(new AutoTotem()));
+        modules.add(new Bound(new CrystalMacro()));
+        modules.add(new Bound(new FastPlace()));
         Config.load(this);
     }
 
@@ -46,6 +49,7 @@ public class ModuleManager {
 
     public void tick() {
         MinecraftClient mc = MinecraftClient.getInstance();
+        Sfx.update();
 
         // Keys.down() is always false while any screen (menu, chat, inventory) is open
         boolean menuDown = Keys.down(menuKey);

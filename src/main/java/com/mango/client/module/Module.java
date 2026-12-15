@@ -18,6 +18,8 @@ public abstract class Module {
     public void toggle() {
         enabled = !enabled;
         if (enabled) onEnable(); else onDisable();
+        Sfx.toggle(enabled);
+        Toasts.add(name, enabled);
     }
 
     public void onEnable() {}
@@ -30,10 +32,11 @@ public abstract class Module {
     /** Modules with selectable looks return their style names here. */
     public String[] styles() { return null; }
     public boolean hasStyles() { return styles() != null; }
+
     /** If true, the bound key must be HELD for the module to stay on. */
     public boolean isHold() { return false; }
 
-    /** Small caption shown above the style name in the menu. */
+    /** Small caption shown next to the style options. */
     public String styleLabel() { return "STYLE"; }
 
     public String styleName() {
@@ -41,10 +44,17 @@ public abstract class Module {
         return s == null ? "" : s[style % s.length];
     }
 
-    public void cycleStyle() {
+    public void setStyle(int i) {
         String[] s = styles();
-        if (s != null) style = (style + 1) % s.length;
+        if (s == null) return;
+        style = Math.floorMod(i, s.length);
+        onStyleChanged();
     }
+
+    public void cycleStyle() { setStyle(style + 1); }
+
+    /** Called after the style changed (apply a preset, play a preview sound...). */
+    protected void onStyleChanged() {}
 
     public String displayName() {
         return hasStyles() ? name + " \u00b7 " + styleName() : name;

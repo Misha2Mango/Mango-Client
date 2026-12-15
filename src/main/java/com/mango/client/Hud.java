@@ -1,7 +1,8 @@
 package com.mango.client;
 
 import com.mango.client.module.BaseFinder;
-import com.mango.client.module.Freecam;
+import com.mango.client.module.BoatNoClip;
+import com.mango.client.module.Toasts;
 import com.mango.client.module.Particles;
 import com.mango.client.module.Sky;
 import com.mango.client.module.Tracers;
@@ -65,9 +66,6 @@ public class Hud {
         MinecraftClient mc = MinecraftClient.getInstance();
         if (mc.player == null) return;
 
-        // smooth freecam movement runs once per rendered frame
-        if (Freecam.INSTANCE != null && Freecam.INSTANCE.isEnabled()) Freecam.INSTANCE.frame();
-
         if (mc.options.hudHidden) return;
         TextRenderer tr = mc.textRenderer;
         int w = mc.getWindow().getScaledWidth();
@@ -114,6 +112,28 @@ public class Hud {
         }
 
         // ---- info pill (bottom left)
+        if (BoatNoClip.riding()) {
+            String dbg = "BoatNoClip hooks: server " + BoatNoClip.recvHits + " | send " + BoatNoClip.sendHits
+                    + " | fixes " + BoatNoClip.corrections;
+            ctx.drawTextWithShadow(tr, dbg, 8, h - 32, 0xFF7C7C86);
+        }
+
+        // ---- toasts ("Fly enabled")
+        long nowMs = System.currentTimeMillis();
+        int ty = 8;
+        for (Toasts.Toast toast : Toasts.active(nowMs)) {
+            long age = nowMs - toast.born;
+            int a = age < 1400 ? 255 : (int) (255 * (1.0 - (age - 1400) / 600.0));
+            if (a <= 8) continue;
+            String txt = toast.name + (toast.on ? " enabled" : " disabled");
+            int tw2 = tr.getWidth(txt);
+            int bx = (w - tw2) / 2;
+            Ui.rr(ctx, bx - 8, ty - 3, bx + tw2 + 8, ty + 12, ((int) (a * 0.75) << 24) | 0x0E0E12);
+            ctx.fill(bx - 6, ty, bx - 4, ty + 9, (a << 24) | (toast.on ? 0x81C784 : 0xE57373));
+            ctx.drawTextWithShadow(tr, txt, bx, ty + 1, (a << 24) | 0xF5F5F5);
+            ty += 17;
+        }
+
         var p = mc.player;
         String info = String.format("FPS %d   XYZ %.0f %.0f %.0f", mc.getCurrentFps(), p.getX(), p.getY(), p.getZ());
         int iw = tr.getWidth(info);

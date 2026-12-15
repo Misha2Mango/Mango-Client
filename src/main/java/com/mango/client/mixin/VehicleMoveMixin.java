@@ -42,6 +42,7 @@ public abstract class VehicleMoveMixin {
                 }
             }
         });
+        BoatNoClip.recvHits++;
         ci.cancel();
     }
 }

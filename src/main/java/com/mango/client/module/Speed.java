@@ -16,7 +16,7 @@ public class Speed extends Module {
         double len = Math.sqrt(f * f + l * l);
         f /= len; l /= len;
         double yaw = Math.toRadians(p.getYaw());
-        double s = 0.42;
+        double s = Settings.get(Settings.GROUND_SPEED);
         double vx = (-Math.sin(yaw) * f + Math.cos(yaw) * l) * s;
         double vz = (Math.cos(yaw) * f + Math.sin(yaw) * l) * s;
         Vec3d v = p.getVelocity();

@@ -84,8 +84,7 @@ public class BaseFinder extends Module {
     @Override public String styleLabel() { return "ALERT"; }
 
     @Override
-    public void cycleStyle() {
-        super.cycleStyle();
+    protected void onStyleChanged() {
         queueAlert(true); // preview the sound you just picked
     }
 

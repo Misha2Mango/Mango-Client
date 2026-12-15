@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "com.mango.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["CameraMixin", "VehicleMoveMixin", "BoatPhysicsMixin", "EntityLookMixin", "HeldItemRendererMixin"],
+  "client": ["CameraMixin", "VehicleMoveMixin", "SendPacketMixin", "BoatPhysicsMixin", "EntityLookMixin", "HeldItemRendererMixin"],
   "injectors": { "defaultRequire": 0 }
 }

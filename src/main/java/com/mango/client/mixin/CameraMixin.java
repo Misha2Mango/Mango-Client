@@ -22,8 +22,9 @@ public abstract class CameraMixin {
 
         Freecam fc = Freecam.INSTANCE;
         if (fc != null && fc.isEnabled()) {
+            fc.frame();
             fc.applied = true;
-            setRotation(player.getYaw(), player.getPitch());
+            setRotation(fc.camYaw, fc.camPitch);
             setPos(fc.x, fc.y, fc.z);
             return;
         }

@@ -32,8 +32,7 @@ public class ViewModel extends Module {
     @Override public String styleLabel() { return "PRESET"; }
 
     @Override
-    public void cycleStyle() {
-        super.cycleStyle();
+    protected void onStyleChanged() {
         float[] p = PRESETS[style % PRESETS.length];
         for (int i = 0; i < p.length; i++) Settings.set(i, p[i]);
     }
