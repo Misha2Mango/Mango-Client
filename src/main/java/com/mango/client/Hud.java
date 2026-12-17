@@ -1,7 +1,7 @@
 package com.mango.client;
 
 import com.mango.client.module.BaseFinder;
-import com.mango.client.module.BoatNoClip;
+import com.mango.client.module.BoatSync;
 import com.mango.client.module.Toasts;
 import com.mango.client.module.Particles;
 import com.mango.client.module.Sky;
@@ -112,10 +112,15 @@ public class Hud {
         }
 
         // ---- info pill (bottom left)
-        if (BoatNoClip.riding()) {
-            String dbg = "BoatNoClip hooks: server " + BoatNoClip.recvHits + " | send " + BoatNoClip.sendHits
-                    + " | fixes " + BoatNoClip.corrections;
-            ctx.drawTextWithShadow(tr, dbg, 8, h - 32, 0xFF7C7C86);
+        if (BoatSync.active()) {
+            ctx.drawTextWithShadow(tr, BoatSync.debug, 8, h - 44, 0xFF7C7C86);
+            String hooks = "boat hooks: server " + BoatSync.recvHits + " | send " + BoatSync.sendHits
+                    + " | fixes " + BoatSync.corrections;
+            ctx.drawTextWithShadow(tr, hooks, 8, h - 32, 0xFF7C7C86);
+            if (BoatSync.waiting) {
+                String msg = "Waiting for chunks to load...";
+                ctx.drawTextWithShadow(tr, msg, (w - tr.getWidth(msg)) / 2, h / 2 + 24, 0xFFFFB74D);
+            }
         }
 
         // ---- toasts ("Fly enabled")

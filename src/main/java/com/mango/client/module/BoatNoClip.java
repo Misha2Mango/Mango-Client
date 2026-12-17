@@ -9,16 +9,10 @@ import net.minecraft.util.math.Vec3d;
 import java.util.UUID;
 
 /**
- * Ghost boat: pass through blocks while riding.
- *
- * Why it used to fail when going down / sideways into blocks: in single player the hidden server checks
- * every boat move, and if the boat would END UP inside blocks while it started in open air, it snaps the
- * boat back. This module beats that three ways:
- *  1. the packet that reports the boat's position is dropped (SendPacketMixin) and the server copy of the
- *     boat is moved by us instead,
- *  2. the server's own check is skipped (VehicleMoveMixin),
- *  3. if the next position is inside blocks, the server copy is already there before any check can run.
- * If something still pushes the boat away from where it should be, it is put back (counted as "fixes").
+ * Ghost boat: pass through blocks while riding (also below bedrock, down to 2 blocks above the void
+ * kill line). The hidden server copy of the boat is moved by BoatSync; if the next position is inside
+ * blocks it is already there before the server's "would this end up inside blocks?" check can run.
+ * If something still pushes the boat away from where it should be, it is put back ("fixes").
  *
  * On its own it steers the boat (W/A/S/D toward where you look, A/D strafe, Left Shift up, Ctrl down).
  * With Boat Fly on, Boat Fly steers and this module only adds the noclip. You are invulnerable while
@@ -26,8 +20,6 @@ import java.util.UUID;
  */
 public class BoatNoClip extends Module {
     public static BoatNoClip INSTANCE;
-    /** debug counters shown on the HUD while riding */
-    public static volatile int recvHits, sendHits, corrections;
 
     private UUID lastBoat;
     private Vec3d expected;
@@ -39,10 +31,6 @@ public class BoatNoClip extends Module {
 
     private static boolean flyOn() {
         return BoatFly.INSTANCE != null && BoatFly.INSTANCE.isEnabled();
-    }
-
-    public static boolean riding() {
-        return INSTANCE != null && INSTANCE.isEnabled() && BoatFly.boatOf(mc.player) != null;
     }
 
     /** Shift is used for "up", so it must not dismount you. */
@@ -76,7 +64,7 @@ public class BoatNoClip extends Module {
         if (expected != null && now.squaredDistanceTo(expected) > 0.0025) {
             boat.setPosition(expected);
             now = expected;
-            corrections++;
+            BoatSync.corrections++;
         }
 
         // 2) steering (only when Boat Fly isn't doing it)
@@ -95,12 +83,17 @@ public class BoatNoClip extends Module {
                 vx = (-Math.sin(yaw) * f + Math.cos(yaw) * l) * sp;
                 vz = (Math.cos(yaw) * f + Math.sin(yaw) * l) * sp;
             }
+            boolean stall = (vx != 0 || vz != 0) && BoatSync.chunksNotReady(boat, vx, vz);
+            BoatSync.waiting = stall;
+            if (stall) { vx = 0; vz = 0; }
+
             boat.setYaw(p.getYaw());
             boat.setVelocity(vx, vy, vz);
             boat.fallDistance = 0;
         }
 
-        // 3) stay inside the world's height range (the void kills boats)
+        // 3) depth limit. You can go BELOW bedrock (the world bottom is Y -64 in the overworld); the game
+        //    only kills things once they are 64 blocks under the world bottom (Y -128), so stop 2 short.
         Vec3d vel = boat.getVelocity();
         double minY = mc.world.getBottomY() - 62.0;
         double maxY = mc.world.getBottomY() + mc.world.getHeight() + 64.0;
@@ -117,26 +110,8 @@ public class BoatNoClip extends Module {
 
         // 4) keep the hidden server copy in step. If the next spot is inside blocks the server copy is
         //    moved there first, so its "would this end up inside blocks?" check can never trip.
-        var server = mc.getServer();
-        if (server == null) return;
         Vec3d target = solidAt(boat, next) ? next : now;
-        UUID boatId = lastBoat;
-        UUID me = p.getUuid();
-        double tx = target.x, ty = target.y, tz = target.z;
-        float yawOut = boat.getYaw(), pitchOut = boat.getPitch();
-        server.execute(() -> {
-            ServerPlayerEntity sp = server.getPlayerManager().getPlayer(me);
-            for (ServerWorld w : server.getWorlds()) {
-                Entity e = w.getEntity(boatId);
-                if (e == null) continue;
-                e.noClip = true;
-                e.setNoGravity(true);
-                e.updatePositionAndAngles(tx, ty, tz, yawOut, pitchOut);
-                e.setVelocity(Vec3d.ZERO);
-                if (sp != null) w.getChunkManager().updatePosition(sp); // keep chunks loading as you travel
-            }
-            if (sp != null) sp.setInvulnerable(true);
-        });
+        BoatSync.push(boat, target.x, target.y, target.z, true);
     }
 
     /** Undo everything when you leave the boat or switch the module off. */
@@ -162,6 +137,7 @@ public class BoatNoClip extends Module {
         if (boat != null) boat.noClip = false;
         lastBoat = null;
         expected = null;
+        BoatSync.waiting = false;
     }
 
     @Override
