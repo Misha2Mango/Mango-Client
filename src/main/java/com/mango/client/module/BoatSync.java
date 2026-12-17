@@ -65,11 +65,6 @@ public final class BoatSync {
                 e.setVelocity(Vec3d.ZERO);
                 if (sp != null) {
                     if (sp.getVehicle() != e) sp.startRiding(e, true, true);   // never let the server copy of you fall off
-                    // Riding state alone is not enough for reliable player-data saves. Keep the
-                    // integrated server's player coordinates alongside the authoritative boat.
-                    // The normal passenger update will apply the boat's seat offset on its tick.
-                    sp.setPosition(e.getX(), e.getY(), e.getZ());
-                    sp.fallDistance = 0;
                     w.getChunkManager().updatePosition(sp);               // keep chunks loading / saving position
                     debug = String.format("server: boat %.0f %.0f %.0f | you %.0f %.0f %.0f | riding %s",
                             e.getX(), e.getY(), e.getZ(), sp.getX(), sp.getY(), sp.getZ(),
