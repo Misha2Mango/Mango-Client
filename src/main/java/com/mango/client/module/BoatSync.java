@@ -47,31 +47,56 @@ public final class BoatSync {
         return mc.world.getChunk(cx, cz) instanceof EmptyChunk;
     }
 
-    /** Move the server copy of the boat to (tx, ty, tz) and keep you riding it. */
+    /**
+     * Move the server copy of the boat to (tx, ty, tz) AND move the server copy of you to where your boat
+     * is right now. The server player is set directly (not left to "ride along"), so the server always
+     * knows where you really are: chunks load around you, thrown pearls start from the right place, and
+     * the position that gets saved when you leave the world is correct.
+     */
     public static void push(Entity boat, double tx, double ty, double tz, boolean noClip) {
         var server = mc.getServer();
-        if (server == null || mc.player == null) return;
+        var cp = mc.player;
+        if (server == null || cp == null) return;
         UUID boatId = boat.getUuid();
-        UUID me = mc.player.getUuid();
+        UUID me = cp.getUuid();
         float yaw = boat.getYaw(), pitch = boat.getPitch();
+        // where you sit relative to the boat, and where the client boat is right now
+        double bx = boat.getX(), by = boat.getY(), bz = boat.getZ();
+        double ox = cp.getX() - bx, oy = cp.getY() - by, oz = cp.getZ() - bz;
+
         server.execute(() -> {
             ServerPlayerEntity sp = server.getPlayerManager().getPlayer(me);
+            boolean found = false;
             for (ServerWorld w : server.getWorlds()) {
                 Entity e = w.getEntity(boatId);
                 if (e == null) continue;
+                found = true;
                 e.noClip = noClip;
                 e.setNoGravity(true);
                 e.updatePositionAndAngles(tx, ty, tz, yaw, pitch);
                 e.setVelocity(Vec3d.ZERO);
                 if (sp != null) {
-                    if (sp.getVehicle() != e) sp.startRiding(e, true, true);   // never let the server copy of you fall off
-                    w.getChunkManager().updatePosition(sp);               // keep chunks loading / saving position
-                    debug = String.format("server: boat %.0f %.0f %.0f | you %.0f %.0f %.0f | riding %s",
-                            e.getX(), e.getY(), e.getZ(), sp.getX(), sp.getY(), sp.getZ(),
-                            sp.getVehicle() == e ? "yes" : "NO");
+                    if (sp.getVehicle() != e) sp.startRiding(e, true, true);   // keep the server copy of you in the boat
+                    sp.setPosition(bx + ox, by + oy, bz + oz);                  // ...and exactly where you are
+                    w.getChunkManager().updatePosition(sp);                      // load chunks / save position here
+                }
+            }
+            if (!found && sp != null) {
+                // the server doesn't know this boat: at least keep YOU where you are
+                sp.setPosition(bx + ox, by + oy, bz + oz);
+                for (ServerWorld w : server.getWorlds()) {
+                    if (w.getPlayerByUuid(me) != null) w.getChunkManager().updatePosition(sp);
                 }
             }
             if (sp != null) sp.setInvulnerable(noClip);
+
+            if (sp == null) {
+                debug = "server: no player found";
+            } else {
+                debug = String.format("server: you %.0f %.0f %.0f | boat %s | riding %s",
+                        sp.getX(), sp.getY(), sp.getZ(), found ? "found" : "NOT FOUND",
+                        sp.getVehicle() != null ? "yes" : "NO");
+            }
         });
     }
 }
