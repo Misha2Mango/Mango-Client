@@ -61,7 +61,7 @@ public class BoatNoClip extends Module {
 
         // 1) if something pushed the boat away from where we sent it, put it back
         Vec3d now = new Vec3d(boat.getX(), boat.getY(), boat.getZ());
-        if (expected != null && now.squaredDistanceTo(expected) > 0.0025) {
+        if (BoatSync.integrated() && expected != null && now.squaredDistanceTo(expected) > 0.0025) {
             boat.setPosition(expected);
             now = expected;
             BoatSync.corrections++;
@@ -83,10 +83,6 @@ public class BoatNoClip extends Module {
                 vx = (-Math.sin(yaw) * f + Math.cos(yaw) * l) * sp;
                 vz = (Math.cos(yaw) * f + Math.sin(yaw) * l) * sp;
             }
-            boolean stall = (vx != 0 || vz != 0) && BoatSync.chunksNotReady(boat, vx, vz);
-            BoatSync.waiting = stall;
-            if (stall) { vx = 0; vz = 0; }
-
             boat.setYaw(p.getYaw());
             boat.setVelocity(vx, vy, vz);
             boat.fallDistance = 0;
@@ -137,7 +133,6 @@ public class BoatNoClip extends Module {
         if (boat != null) boat.noClip = false;
         lastBoat = null;
         expected = null;
-        BoatSync.waiting = false;
     }
 
     @Override

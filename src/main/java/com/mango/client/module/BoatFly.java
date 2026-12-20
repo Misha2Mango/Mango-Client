@@ -55,11 +55,6 @@ public class BoatFly extends Module {
             vz = (Math.cos(yaw) * f + Math.sin(yaw) * l) * sp;
         }
 
-        // don't outrun the chunk loader
-        boolean stall = (vx != 0 || vz != 0) && BoatSync.chunksNotReady(boat, vx, vz);
-        BoatSync.waiting = stall;
-        if (stall) { vx = 0; vz = 0; }
-
         boat.setYaw(p.getYaw());
         boat.setNoGravity(true);
         boat.setVelocity(vx, vy, vz);
@@ -75,6 +70,5 @@ public class BoatFly extends Module {
     public void onDisable() {
         Entity boat = boatOf(mc.player);
         if (boat != null && (BoatNoClip.INSTANCE == null || !BoatNoClip.INSTANCE.isEnabled())) boat.setNoGravity(false);
-        BoatSync.waiting = false;
     }
 }

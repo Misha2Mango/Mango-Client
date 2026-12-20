@@ -5,7 +5,6 @@ import net.minecraft.entity.Entity;
 import net.minecraft.server.network.ServerPlayerEntity;
 import net.minecraft.server.world.ServerWorld;
 import net.minecraft.util.math.Vec3d;
-import net.minecraft.world.chunk.EmptyChunk;
 
 import java.util.UUID;
 
@@ -21,31 +20,25 @@ public final class BoatSync {
     /** debug counters / text shown on the HUD while riding */
     public static volatile int recvHits, sendHits, corrections;
     public static volatile String debug = "";
-    public static volatile boolean waiting;
 
     private BoatSync() {}
 
+    /** True in a single-player world (the game's own server runs inside this game, so we can reach it). */
+    public static boolean integrated() { return mc.getServer() != null; }
+
     /** BoatFly or BoatNoClip is on and you are in a boat. */
-    public static boolean active() {
+    public static boolean riding() {
         boolean on = (BoatFly.INSTANCE != null && BoatFly.INSTANCE.isEnabled())
                 || (BoatNoClip.INSTANCE != null && BoatNoClip.INSTANCE.isEnabled());
         return on && BoatFly.boatOf(mc.player) != null;
     }
 
     /**
-     * True if the ground a few chunks ahead has not loaded yet. The boat then holds still until it has,
-     * instead of flying out into empty void and leaving the server behind.
+     * Same, but only in a single-player world. Only then do we take over the boat packets and move the
+     * server's copy ourselves. On a multiplayer server nothing is touched: your boat's position is sent
+     * to the server the normal way, so the server always knows where you are.
      */
-    public static boolean chunksNotReady(Entity boat, double vx, double vz) {
-        if (mc.world == null || Math.round(Settings.get(Settings.CHUNK_SAFE)) < 1) return false;
-        double len = Math.sqrt(vx * vx + vz * vz);
-        if (len < 1e-6) return false;
-        int ahead = Math.max(1, Math.min(4, mc.options.getClampedViewDistance() - 1));
-        double dist = ahead * 16.0;
-        int cx = ((int) Math.floor(boat.getX() + vx / len * dist)) >> 4;
-        int cz = ((int) Math.floor(boat.getZ() + vz / len * dist)) >> 4;
-        return mc.world.getChunk(cx, cz) instanceof EmptyChunk;
-    }
+    public static boolean active() { return riding() && integrated(); }
 
     /**
      * Move the server copy of the boat to (tx, ty, tz) AND move the server copy of you to where your boat

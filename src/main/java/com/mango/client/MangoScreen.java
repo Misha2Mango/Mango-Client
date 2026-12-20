@@ -110,7 +110,6 @@ public class MangoScreen extends Screen {
             case "Tracers" -> new int[]{Settings.TRACER_WIDTH};
             case "ViewModel" -> new int[]{Settings.VM_X, Settings.VM_Y, Settings.VM_Z, Settings.VM_SCALE,
                     Settings.VM_ROT_X, Settings.VM_ROT_Y, Settings.VM_ROT_Z};
-            case "BoatFly", "BoatNoClip" -> new int[]{Settings.CHUNK_SAFE};
             case "Fly" -> new int[]{Settings.FLY_SPEED};
             case "Speed" -> new int[]{Settings.GROUND_SPEED};
             case "FastPlace" -> new int[]{Settings.PLACE_DELAY};
